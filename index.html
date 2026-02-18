@@ -1,0 +1,260 @@
+<!-- index.html (updated: pill turns green/red for Elastic/Inelastic + other states) -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Elasticity Calculator</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="bg"></div>
+
+  <main class="app">
+    <header class="header">
+      <div class="badge">Zach's Economics Calculator</div>
+      <h1 class="title">Elasticity Calculator</h1>
+    </header>
+
+    <section class="card">
+      <div class="row top">
+        <div class="field">
+          <label for="calcType">Calculation type</label>
+          <div class="selectWrap">
+            <select id="calcType">
+              <option value="priceDemand" selected>Price Elasticity of Demand</option>
+              <option value="cross">Cross-Price Elasticity</option>
+              <option value="income">Income Elasticity</option>
+              <option value="priceSupply">Price Elasticity of Supply</option>
+            </select>
+            <span class="chev" aria-hidden="true"></span>
+          </div>
+          <div id="hint" class="hint"></div>
+        </div>
+
+        <div class="field">
+          <label>Result</label>
+          <div class="result" id="resultBox" role="status" aria-live="polite">
+            <div class="resultTop">
+              <span class="resultLabel">Elasticity</span>
+              <span class="pill pill--neutral" id="interpretPill">—</span>
+            </div>
+            <div class="resultValue" id="resultValue">—</div>
+            <div class="resultNote" id="resultNote">Choose a type and enter values.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <form id="calcForm" class="panels" autocomplete="off">
+        <h2 class="panelTitle" id="panelTitle">Inputs</h2>
+        <div class="grid" id="dynamicInputs"></div>
+
+        <div class="actions">
+          <button type="button" class="btn primary" id="calcBtn">
+            <span class="btnGlow" aria-hidden="true"></span>
+            Calculate
+          </button>
+          <button type="button" class="btn ghost" id="resetBtn">Reset</button>
+        </div>
+
+        <div class="error" id="errorBox" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <footer class="footer">
+      <span class="foot">Tip: baseline values (the “1” values) cannot be 0.</span>
+    </footer>
+  </main>
+
+  <script src="./index.js"></script>
+
+  <script>
+    const calcType = document.getElementById('calcType');
+    const hint = document.getElementById('hint');
+    const titleEl = document.getElementById('panelTitle');
+    const dynamicInputs = document.getElementById('dynamicInputs');
+
+    const resultBox = document.getElementById('resultBox');
+    const resultValue = document.getElementById('resultValue');
+    const resultNote = document.getElementById('resultNote');
+    const interpretPill = document.getElementById('interpretPill');
+    const errorBox = document.getElementById('errorBox');
+
+    const calcBtn = document.getElementById('calcBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    const defs = {
+      priceDemand: {
+        title: "Price Elasticity of Demand Inputs",
+        hint: "Measures responsiveness of quantity demanded to price changes.",
+        inputs: [
+          { id:"p1", label:"Price 1", placeholder:"e.g., 10" },
+          { id:"q1", label:"Quantity 1", placeholder:"e.g., 100" },
+          { id:"p2", label:"Price 2", placeholder:"e.g., 12" },
+          { id:"q2", label:"Quantity 2", placeholder:"e.g., 90" }
+        ],
+        calc: () => priceElasticity(n("p1"), n("q1"), n("p2"), n("q2"))
+      },
+
+      cross: {
+        title: "Cross-Price Elasticity Inputs",
+        hint: "Measures how quantity of Good B responds to a price change in Good A.",
+        inputs: [
+          { id:"pa1", label:"Price A1", placeholder:"e.g., 20" },
+          { id:"pa2", label:"Price A2", placeholder:"e.g., 22" },
+          { id:"qb1", label:"Quantity B1", placeholder:"e.g., 80" },
+          { id:"qb2", label:"Quantity B2", placeholder:"e.g., 92" }
+        ],
+        calc: () => {
+          const pa1 = n("pa1"), pa2 = n("pa2"), qb1 = n("qb1"), qb2 = n("qb2");
+          return crossElasticity(pa1, pa2, qb1, qb2);
+        }
+      },
+
+      income: {
+        title: "Income Elasticity Inputs",
+        hint: "Measures how quantity demanded responds to changes in income.",
+        inputs: [
+          { id:"i1",  label:"Income 1",  placeholder:"e.g., 3000" },
+          { id:"iq1", label:"Quantity 1", placeholder:"e.g., 40" },
+          { id:"i2",  label:"Income 2",  placeholder:"e.g., 3300" },
+          { id:"iq2", label:"Quantity 2", placeholder:"e.g., 44" }
+        ],
+        calc: () => incomeElasticity(n("i1"), n("iq1"), n("i2"), n("iq2"))
+      },
+
+      priceSupply: {
+        title: "Price Elasticity of Supply Inputs",
+        hint: "Measures responsiveness of quantity supplied to price changes.",
+        inputs: [
+          { id:"sp1", label:"Price 1", placeholder:"e.g., 10" },
+          { id:"sq1", label:"Quantity 1", placeholder:"e.g., 100" },
+          { id:"sp2", label:"Price 2", placeholder:"e.g., 11" },
+          { id:"sq2", label:"Quantity 2", placeholder:"e.g., 120" }
+        ],
+        calc: () => priceElasticityOfSupply(n("sp1"), n("sq1"), n("sp2"), n("sq2"))
+      }
+    };
+
+    function renderInputs(type) {
+      const d = defs[type];
+
+      titleEl.textContent = d.title;
+      hint.textContent = d.hint;
+
+      dynamicInputs.innerHTML = d.inputs.map(inp => `
+        <div class="field">
+          <label for="${inp.id}">${inp.label}</label>
+          <input id="${inp.id}" type="number" step="any" placeholder="${inp.placeholder}" inputmode="decimal" />
+        </div>
+      `).join("");
+
+      errorBox.textContent = "";
+      setResult("—", "Choose a type and enter values.", "—", "neutral", true);
+    }
+
+    function n(id) {
+      const el = document.getElementById(id);
+      if (!el) return NaN;
+      const v = el.value;
+      return v === "" ? NaN : Number(v);
+    }
+
+    function isFiniteNumber(x) {
+      return Number.isFinite(x);
+    }
+
+    function setPillTone(tone) {
+      interpretPill.classList.remove(
+        "pill--neutral","pill--good","pill--bad","pill--warn","pill--info"
+      );
+      interpretPill.classList.add("pill--" + (tone || "neutral"));
+    }
+
+    function setResult(val, note, pill, tone="neutral", pop=false) {
+      if (pop) {
+        resultBox.classList.remove('pop');
+        void resultBox.offsetWidth;
+        resultBox.classList.add('pop');
+      }
+      resultValue.textContent = val;
+      resultNote.textContent = note;
+      interpretPill.textContent = pill;
+      setPillTone(tone);
+    }
+
+    function formatElasticity(x) {
+      if (!isFiniteNumber(x)) return "—";
+      const rounded = Math.round(x * 1000) / 1000;
+      return String(rounded);
+    }
+
+    function interpret(type, e) {
+      if (!isFiniteNumber(e)) {
+        return { pill:"Invalid", note:"Check inputs (avoid zeros for baseline values).", tone:"warn" };
+      }
+
+      if (type === "priceDemand" || type === "priceSupply") {
+        const abs = Math.abs(e);
+        if (!isFiniteNumber(abs)) return { pill:"Invalid", note:"Check inputs.", tone:"warn" };
+
+        if (abs > 1000000) return { pill:"Perfectly elastic", note:"|E| → ∞ Perfectly elastic", tone:"good" };
+        if (abs > 1) return { pill:"Elastic", note:"|E| > 1 Elastic", tone:"good" };           // GREEN
+        if (abs === 1) return { pill:"Unit elastic", note:"|E| = 1 Unit Elastic", tone:"info" };
+        if (abs === 0) return { pill:"Perfectly inelastic", note:"|E| = 0 Perfectly Inelastic", tone:"bad" };
+        return { pill:"Inelastic", note:"|E| < 1 Inelastic", tone:"bad" };                    // RED
+      }
+
+      if (type === "income") {
+        if (e > 1) return { pill:"Luxury", note:"Income elasticity > 1 (luxury good).", tone:"good" };
+        if (e < 1 && e > 0) return { pill:"Necessity", note:"0 < Income elasticity < 1 (necessity).", tone:"info" };
+        if (e > 0) return { pill:"Normal", note:"Positive income elasticity (normal good).", tone:"info" };
+        if (e < 0) return { pill:"Inferior", note:"Negative income elasticity (inferior good).", tone:"bad" };
+        return { pill:"Zero", note:"No measured response.", tone:"neutral" };
+      }
+
+      if (type === "cross") {
+        if (e > 0) return { pill:"Substitutes", note:"Positive cross elasticity (substitutes).", tone:"good" };
+        if (e < 0) return { pill:"Complements", note:"Negative cross elasticity (complements).", tone:"bad" };
+        return { pill:"Independent", note:"0 cross elasticity.", tone:"neutral" };
+      }
+
+      return { pill:"—", note:"—", tone:"neutral" };
+    }
+
+    function calculate() {
+      errorBox.textContent = "";
+      const type = calcType.value;
+
+      try {
+        const e = defs[type].calc();
+
+        if (!isFiniteNumber(e)) {
+          setResult("—", "Check inputs (baseline values cannot be 0).", "Invalid", "warn", true);
+          return;
+        }
+
+        const info = interpret(type, e);
+        setResult(formatElasticity(e), info.note, info.pill, info.tone, true);
+      } catch (err) {
+        errorBox.textContent = "Could not calculate. Verify index.js is loaded and inputs are valid.";
+        setResult("—", "Fix the issue above and try again.", "Error", "warn", true);
+      }
+    }
+
+    function resetAll() {
+      dynamicInputs.querySelectorAll('input').forEach(i => i.value = "");
+      setResult("—", "Choose a type and enter values.", "—", "neutral", true);
+      errorBox.textContent = "";
+    }
+
+    calcType.addEventListener('change', () => renderInputs(calcType.value));
+    calcBtn.addEventListener('click', calculate);
+    resetBtn.addEventListener('click', resetAll);
+
+    renderInputs(calcType.value);
+  </script>
+</body>
+</html>
